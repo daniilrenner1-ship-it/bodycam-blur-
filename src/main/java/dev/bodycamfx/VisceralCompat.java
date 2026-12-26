@@ -4,6 +4,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.fml.ModList;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
 
 import java.util.HashMap;
 import java.util.List;
@@ -15,7 +17,8 @@ import java.util.Map;
  */
 final class VisceralCompat {
     /** head == null, если голову определить не удалось. */
-    record Body(LivingEntity entity, boolean alive, AABB box, Vec3 head, double headSize) {}
+    record Body(LivingEntity entity, boolean alive, double seconds, AABB box, Head head) {}
+    record Head(Vec3 center, Vector3d half, Quaterniond rot) {}
 
     private static boolean broken;
 
@@ -47,15 +50,15 @@ final class VisceralCompat {
                     AABB part = new AABB(p[o] - r, p[o + 1] - r, p[o + 2] - r, p[o] + r, p[o + 1] + r, p[o + 2] + r);
                     box = box == null ? part : box.minmax(part);
                 }
-                Vec3 head = null;
-                double size = 0;
+                Head head = null;
                 int h = headIndex(corpses.get(entity));
                 if (h >= 0 && h < parts) {
                     int o = h * 10;
-                    head = new Vec3(p[o], p[o + 1], p[o + 2]);
-                    size = 2 * Math.max(p[o + 3], Math.max(p[o + 4], p[o + 5]));
+                    head = new Head(new Vec3(p[o], p[o + 1], p[o + 2]),
+                            new Vector3d(p[o + 3], p[o + 4], p[o + 5]),
+                            new Quaterniond(p[o + 6], p[o + 7], p[o + 8], p[o + 9]));
                 }
-                out.put(entity, new Body(entity, (Boolean) row[1], box, head, size));
+                out.put(entity, new Body(entity, (Boolean) row[1], (Double) row[2], box, head));
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             broken = true; // другая версия Visceral: остальной мод продолжает работать
@@ -67,7 +70,7 @@ final class VisceralCompat {
     private static int headIndex(Object corpse) throws ReflectiveOperationException {
         if (corpse == null) return -1;
         Object ragdoll = field(corpse, "ragdoll");
-        Object rig = field(ragdoll, "rig");
+        Object rig = field(corpse, "rig");
         if (rig == null) return -1;
         for (Object bone : (List<?>) field(rig, "bones")) {
             Object role = field(bone, "role");

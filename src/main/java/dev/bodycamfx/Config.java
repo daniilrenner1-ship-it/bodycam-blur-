@@ -33,6 +33,8 @@ public final class Config {
     public static final ForgeConfigSpec.EnumValue<BlurShape> BLUR_SHAPE;
     public static final ForgeConfigSpec.EnumValue<Quality> QUALITY;
     public static final ForgeConfigSpec.DoubleValue BLUR_STRENGTH, BLUR_W, BLUR_H, BLUR_X, BLUR_Y, BLUR_DIST;
+    public static final ForgeConfigSpec.BooleanValue EYES;
+    public static final ForgeConfigSpec.DoubleValue EYES_W, EYES_H, EYES_Y;
 
     public static final ForgeConfigSpec.BooleanValue BOX, NAMES, BOX_CORPSES, THROUGH_WALLS,
             BOX_HOSTILE, BOX_NEUTRAL, BOX_FRIENDLY, BOX_PLAYERS;
@@ -44,11 +46,11 @@ public final class Config {
         BLUR = b.define("enabled", true);
         BLUR_MODE = b.defineEnum("mode", BlurMode.ALWAYS);
         BLUR_STYLE = b.defineEnum("style", BlurStyle.PIXEL);
-        BLUR_SHAPE = b.defineEnum("shape", BlurShape.OVAL);
+        BLUR_SHAPE = b.defineEnum("shape", BlurShape.RECT);
         QUALITY = b.defineEnum("quality", Quality.MEDIUM);
         BLUR_STRENGTH = b.defineInRange("strength", 10.0, 2.0, 32.0);
         BLUR_W = b.defineInRange("width", 1.0, 0.3, 3.0);
-        BLUR_H = b.defineInRange("height", 1.1, 0.3, 3.0);
+        BLUR_H = b.defineInRange("height", 1.0, 0.3, 3.0);
         BLUR_X = b.defineInRange("offsetX", 0.0, -2.0, 2.0);
         BLUR_Y = b.defineInRange("offsetY", 0.0, -2.0, 2.0);
         BLUR_DIST = b.defineInRange("distance", 48.0, 8.0, 128.0);
@@ -56,6 +58,10 @@ public final class Config {
         BLUR_NEUTRAL = b.define("neutral", true);
         BLUR_FRIENDLY = b.define("friendly", true);
         BLUR_PLAYERS = b.define("players", true);
+        EYES = b.define("eyes", true);
+        EYES_W = b.defineInRange("eyesWidth", 1.0, 0.5, 2.0);
+        EYES_H = b.defineInRange("eyesHeight", 1.0, 0.5, 3.0);
+        EYES_Y = b.defineInRange("eyesOffsetY", 0.0, -1.0, 1.0);
         b.pop().push("outline");
         BOX = b.define("enabled", true);
         NAMES = b.define("names", true);

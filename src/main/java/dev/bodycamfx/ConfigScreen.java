@@ -64,6 +64,10 @@ final class ConfigScreen extends Screen {
             toggle("Нейтральные", Config.BLUR_NEUTRAL);
             toggle("Мирные", Config.BLUR_FRIENDLY);
             toggle("Игроки", Config.BLUR_PLAYERS);
+            toggle("Полоса на глазах", Config.EYES);
+            slider("Ширина полосы", Config.EYES_W, 0.5, 2);
+            slider("Высота полосы", Config.EYES_H, 0.5, 3);
+            slider("Сдвиг полосы", Config.EYES_Y, -1, 1);
         }
         addRenderableWidget(Button.builder(Component.literal("Готово"), x -> onClose())
                 .bounds(width / 2 - W / 2, height - 24, W, 20).build());

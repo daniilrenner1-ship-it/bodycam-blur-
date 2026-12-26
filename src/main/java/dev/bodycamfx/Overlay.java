@@ -1,5 +1,9 @@
 package dev.bodycamfx;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,45 +21,68 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 final class Overlay {
     private enum Kind { HOSTILE, NEUTRAL, FRIENDLY, PLAYER }
 
-    private record Target(LivingEntity entity, Kind kind, boolean dead, AABB box, Vec3 head, double headSize, double dist) {}
+    /** corners: 8 углов головы; eyes: левый конец, правый конец, низ и верх полосы (или null). */
+    private record Target(LivingEntity entity, Kind kind, boolean dead, AABB box, boolean corpse,
+                          Vec3 head, Vec3[] corners, Vec3[] eyes, double dist) {}
 
     private static final Matrix4f MATRIX = new Matrix4f();
     private static float partial;
+    /** Для трупов: где у куска головы лицо и макушка, запоминается в момент смерти. */
+    private static final Map<LivingEntity, Vector3d[]> CORPSE_FACES = new WeakHashMap<>();
 
-    static void captureMatrices(RenderLevelStageEvent e) {
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
-        MATRIX.set(e.getProjectionMatrix()).mul(e.getPoseStack().last().pose());
-        partial = e.getPartialTick();
+    static void onRenderStage(RenderLevelStageEvent e) {
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            MATRIX.set(e.getProjectionMatrix()).mul(e.getPoseStack().last().pose());
+            partial = e.getPartialTick();
+        } else if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            // Рисуем до руки и пост-эффектов камеры: искажения ложатся на рамки так же, как на мобов
+            draw();
+        }
     }
 
-    static void draw(RenderGuiEvent.Pre e) {
+    private static void draw() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null || (!Config.BLUR.get() && !Config.BOX.get())) return;
-        GuiGraphics g = e.getGuiGraphics();
+        if (mc.level == null || mc.player == null
+                || (!Config.BLUR.get() && !Config.BOX.get() && !Config.EYES.get())) return;
         List<Target> targets = collect(mc);
-        // дальние первыми
-        targets.sort((x, y) -> Double.compare(y.dist, x.dist));
+        targets.sort((x, y) -> Double.compare(y.dist, x.dist)); // дальние первыми
+        if (targets.isEmpty()) return;
 
-        if (Config.BLUR.get()) {
-            g.flush();
-            for (Target t : targets) blur(mc, g, t);
-        }
-        if (Config.BOX.get()) {
-            for (Target t : targets) box(mc, g, t);
-        }
+        int width = mc.getMainRenderTarget().width, height = mc.getMainRenderTarget().height;
+        RenderSystem.backupProjectionMatrix();
+        RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, width, height, 0, 1000, 21000),
+                VertexSorting.ORTHOGRAPHIC_Z);
+        PoseStack view = RenderSystem.getModelViewStack();
+        view.pushPose();
+        view.setIdentity();
+        view.translate(0, 0, -11000);
+        RenderSystem.applyModelViewMatrix();
+        RenderSystem.clear(256, Minecraft.ON_OSX); // только глубина
+
+        GuiGraphics g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
+        if (Config.BLUR.get()) for (Target t : targets) blur(mc, g, t);
+        if (Config.EYES.get()) for (Target t : targets) eyes(mc, g, t);
+        if (Config.BOX.get()) for (Target t : targets) box(mc, g, t);
+        g.flush();
+
+        view.popPose();
+        RenderSystem.applyModelViewMatrix();
+        RenderSystem.restoreProjectionMatrix();
     }
 
     private static List<Target> collect(Minecraft mc) {
@@ -68,16 +95,72 @@ final class Overlay {
             if (living == cam.getEntity() && !cam.isDetached()) continue;
             Vec3 pos = living.getPosition(partial);
             AABB box = living.getBoundingBox().move(pos.subtract(living.position()));
-            out.add(new Target(living, kind(living), living.isDeadOrDying(), box,
-                    head(living), headSize(living), pos.distanceTo(cam.getPosition())));
+            Faces.Face f = Faces.of(living, partial);
+            out.add(new Target(living, kind(living), living.isDeadOrDying(), box, false, f.center(),
+                    corners(f.center(), f.right().scale(f.w() / 2), f.up().scale(f.h() / 2),
+                            f.forward().scale(f.d() / 2)),
+                    eyeLine(f.center(), f.right(), f.up(), f.forward(), f),
+                    pos.distanceTo(cam.getPosition())));
         }
         for (VisceralCompat.Body body : ragdolls.values()) {
             LivingEntity living = body.entity();
             if (living == cam.getEntity() && !cam.isDetached()) continue;
-            out.add(new Target(living, kind(living), !body.alive(), body.box(), body.head(), body.headSize(),
+            VisceralCompat.Head head = body.head();
+            Vec3 center = null;
+            Vec3[] corners = null, eyes = null;
+            if (head != null) {
+                center = head.center();
+                Quaterniond q = head.rot();
+                corners = corners(center, rotate(q, head.half().x, 0, 0), rotate(q, 0, head.half().y, 0),
+                        rotate(q, 0, 0, head.half().z));
+                Vector3d[] local = CORPSE_FACES.get(living);
+                if (local == null && body.seconds() < 0.5) {
+                    Vec3[] a = Faces.axes(living, partial);
+                    Quaterniond inv = new Quaterniond(q).invert();
+                    local = new Vector3d[]{vector(a[0]).rotate(inv), vector(a[1]).rotate(inv),
+                            vector(a[2]).rotate(inv)};
+                    CORPSE_FACES.put(living, local);
+                }
+                if (local != null) {
+                    eyes = eyeLine(center, rotate(q, local[0].x, local[0].y, local[0].z),
+                            rotate(q, local[1].x, local[1].y, local[1].z),
+                            rotate(q, local[2].x, local[2].y, local[2].z), Faces.of(living, partial));
+                }
+            }
+            out.add(new Target(living, kind(living), !body.alive(), body.box(), true, center, corners, eyes,
                     body.box().getCenter().distanceTo(cam.getPosition())));
         }
         return out;
+    }
+
+    private static Vector3d vector(Vec3 v) {
+        return new Vector3d(v.x, v.y, v.z);
+    }
+
+    private static Vec3 rotate(Quaterniond q, double x, double y, double z) {
+        Vector3d v = new Vector3d(x, y, z).rotate(q);
+        return new Vec3(v.x, v.y, v.z);
+    }
+
+    private static Vec3[] corners(Vec3 c, Vec3 r, Vec3 u, Vec3 f) {
+        Vec3[] out = new Vec3[8];
+        for (int i = 0; i < 8; i++) {
+            out[i] = c.add(r.scale((i & 1) == 0 ? -1 : 1)).add(u.scale((i & 2) == 0 ? -1 : 1))
+                    .add(f.scale((i & 4) == 0 ? -1 : 1));
+        }
+        return out;
+    }
+
+    /** null, если глаза неизвестны или лицо отвёрнуто от камеры. */
+    private static Vec3[] eyeLine(Vec3 center, Vec3 r, Vec3 u, Vec3 f, Faces.Face face) {
+        if (Double.isNaN(face.eyeY())) return null;
+        double h = face.eyeH() * Config.EYES_H.get();
+        Vec3 mid = center.add(f.scale(face.d() / 2 + 0.01))
+                .add(u.scale(face.eyeY() + Config.EYES_Y.get() * face.h() / 2));
+        Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        if (cam.subtract(mid).normalize().dot(f) < 0.15) return null;
+        Vec3 side = r.scale(face.w() / 2 * Config.EYES_W.get());
+        return new Vec3[]{mid.subtract(side), mid.add(side), mid.subtract(u.scale(h / 2)), mid.add(u.scale(h / 2))};
     }
 
     private static Kind kind(LivingEntity e) {
@@ -90,37 +173,24 @@ final class Overlay {
         return Kind.FRIENDLY;
     }
 
-    /** Центр лица. У четвероногих и широких мобов голова вынесена вперёд. */
-    private static Vec3 head(LivingEntity e) {
-        Vec3 eye = e.getEyePosition(partial);
-        if (e.getBbHeight() > e.getBbWidth() * 1.8) return eye;
-        double yaw = Math.toRadians(e.yBodyRotO + net.minecraft.util.Mth.wrapDegrees(e.yBodyRot - e.yBodyRotO) * partial);
-        double forward = e.getBbWidth() * 0.6;
-        return eye.add(-Math.sin(yaw) * forward, 0, Math.cos(yaw) * forward);
-    }
-
-    private static double headSize(LivingEntity e) {
-        return Math.max(0.3, Math.min(2.0, e.getBbWidth() * 0.9));
-    }
-
     private static boolean visible(Minecraft mc, Vec3 point) {
         Vec3 from = mc.gameRenderer.getMainCamera().getPosition();
         return mc.level.clip(new ClipContext(from, point, ClipContext.Block.VISUAL,
                 ClipContext.Fluid.NONE, mc.player)).getType() == HitResult.Type.MISS;
     }
 
-    /** Мир -> координаты GUI; null, если точка позади камеры. */
+    /** Мир -> пиксели кадра; null, если точка позади камеры. */
     private static float[] project(Minecraft mc, Vec3 p) {
         Vec3 c = mc.gameRenderer.getMainCamera().getPosition();
         Vector4f v = new Vector4f((float) (p.x - c.x), (float) (p.y - c.y), (float) (p.z - c.z), 1f);
         MATRIX.transform(v);
         if (v.w <= 0.05f) return null;
-        return new float[]{(v.x / v.w * 0.5f + 0.5f) * mc.getWindow().getGuiScaledWidth(),
-                (0.5f - v.y / v.w * 0.5f) * mc.getWindow().getGuiScaledHeight()};
+        return new float[]{(v.x / v.w * 0.5f + 0.5f) * mc.getMainRenderTarget().width,
+                (0.5f - v.y / v.w * 0.5f) * mc.getMainRenderTarget().height};
     }
 
-    private static void blur(Minecraft mc, GuiGraphics g, Target t) {
-        if (t.head == null || t.dist > Config.BLUR_DIST.get()) return;
+    private static boolean faceAllowed(Minecraft mc, Target t) {
+        if (t.head == null || t.dist > Config.BLUR_DIST.get()) return false;
         boolean allowed = switch (t.kind) {
             case HOSTILE -> Config.BLUR_HOSTILE.get();
             case NEUTRAL -> Config.BLUR_NEUTRAL.get();
@@ -132,31 +202,59 @@ final class Overlay {
             case AFTER_DEATH -> t.dead;
             case WHILE_ALIVE -> !t.dead;
         };
-        if (!allowed || !mode || !visible(mc, t.head)) return;
+        // у лежащего трупа центр головы может касаться пола, поэтому проверяем и точку выше
+        return allowed && mode && (visible(mc, t.head) || visible(mc, t.head.add(0, 0.25, 0)));
+    }
 
-        float[] c = project(mc, t.head);
-        Vector3f up = mc.gameRenderer.getMainCamera().getUpVector();
-        float[] edge = project(mc, t.head.add(new Vec3(up.x(), up.y(), up.z()).scale(t.headSize / 2)));
-        if (c == null || edge == null) return;
-        double radius = Math.hypot(edge[0] - c[0], edge[1] - c[1]);
-        double rx = radius * Config.BLUR_W.get() * 1.15, ry = radius * Config.BLUR_H.get() * 1.15;
-        double cx = c[0] + Config.BLUR_X.get() * radius * 2, cy = c[1] - Config.BLUR_Y.get() * radius * 2;
-
-        if (Config.BLUR_STYLE.get() == Config.BlurStyle.BLACK) {
-            int rows = Math.max(1, (int) (ry * 2));
-            boolean oval = Config.BLUR_SHAPE.get() == Config.BlurShape.OVAL;
-            for (int i = 0; i < rows; i++) {
-                double dy = (i + 0.5) / rows * 2 - 1;
-                double half = oval ? rx * Math.sqrt(1 - dy * dy) : rx;
-                int y = (int) Math.round(cy - ry + i);
-                g.fill((int) Math.round(cx - half), y, (int) Math.round(cx + half), y + 1, 0xFF000000);
-            }
-            g.flush();
-            return;
+    private static void blur(Minecraft mc, GuiGraphics g, Target t) {
+        if (!faceAllowed(mc, t)) return;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (Vec3 corner : t.corners) {
+            float[] p = project(mc, corner);
+            if (p == null) return;
+            minX = Math.min(minX, p[0]);
+            maxX = Math.max(maxX, p[0]);
+            minY = Math.min(minY, p[1]);
+            maxY = Math.max(maxY, p[1]);
         }
-        double sx = (double) mc.getMainRenderTarget().width / mc.getWindow().getGuiScaledWidth();
-        double sy = (double) mc.getMainRenderTarget().height / mc.getWindow().getGuiScaledHeight();
-        Blur.apply((int) ((cx - rx) * sx), (int) ((cy - ry) * sy), (int) ((cx + rx) * sx), (int) ((cy + ry) * sy));
+        double w = maxX - minX, h = maxY - minY;
+        double rx = w / 2 * 1.1 * Config.BLUR_W.get(), ry = h / 2 * 1.1 * Config.BLUR_H.get();
+        double cx = (minX + maxX) / 2 + Config.BLUR_X.get() * w, cy = (minY + maxY) / 2 - Config.BLUR_Y.get() * h;
+        int x0 = (int) Math.floor(cx - rx), x1 = (int) Math.ceil(cx + rx);
+        int y0 = (int) Math.floor(cy - ry), y1 = (int) Math.ceil(cy + ry);
+
+        if (Config.BLUR_STYLE.get() != Config.BlurStyle.BLACK) {
+            g.flush();
+            Blur.apply(x0, y0, x1, y1);
+        } else if (Config.BLUR_SHAPE.get() == Config.BlurShape.RECT) {
+            g.fill(x0, y0, x1, y1, 0xFF000000);
+        } else {
+            int strips = Config.QUALITY.get().ovalStrips;
+            for (int i = 0; i < strips; i++) {
+                double dy = (i + 0.5) / strips * 2 - 1;
+                double half = rx * Math.sqrt(1 - dy * dy);
+                g.fill((int) (cx - half), y0 + i * (y1 - y0) / strips,
+                        (int) (cx + half), y0 + (i + 1) * (y1 - y0) / strips, 0xFF000000);
+            }
+        }
+    }
+
+    private static void eyes(Minecraft mc, GuiGraphics g, Target t) {
+        if (t.eyes == null || !faceAllowed(mc, t)) return;
+        float[] left = project(mc, t.eyes[0]), right = project(mc, t.eyes[1]);
+        float[] low = project(mc, t.eyes[2]), high = project(mc, t.eyes[3]);
+        if (left == null || right == null || low == null || high == null) return;
+        int length = Math.round((float) Math.hypot(right[0] - left[0], right[1] - left[1]));
+        int thick = Math.max(1, Math.round((float) Math.hypot(high[0] - low[0], high[1] - low[1])));
+        g.pose().pushPose();
+        g.pose().translate((left[0] + right[0]) / 2, (left[1] + right[1]) / 2, 0);
+        float angle = (float) Math.atan2(right[1] - left[1], right[0] - left[0]);
+        // угол держим в пределах ±90°, чтобы квад не вывернулся изнанкой
+        if (angle > Math.PI / 2) angle -= (float) Math.PI;
+        if (angle < -Math.PI / 2) angle += (float) Math.PI;
+        g.pose().mulPose(Axis.ZP.rotation(angle));
+        g.fill(-length / 2, -thick / 2, length - length / 2, thick - thick / 2, 0xFF000000);
+        g.pose().popPose();
     }
 
     private static void box(Minecraft mc, GuiGraphics g, Target t) {
@@ -173,16 +271,32 @@ final class Overlay {
                 && !visible(mc, new Vec3(b.getCenter().x, b.maxY - 0.1, b.getCenter().z))) return;
 
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
-        for (int i = 0; i < 8; i++) {
-            float[] p = project(mc, new Vec3((i & 1) == 0 ? b.minX : b.maxX,
-                    (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ));
+        List<Vec3> points = new ArrayList<>();
+        if (t.corpse) {
+            for (int i = 0; i < 8; i++) {
+                points.add(new Vec3((i & 1) == 0 ? b.minX : b.maxX,
+                        (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ));
+            }
+        } else {
+            // ширина хитбокса поперёк взгляда: рамка не раздувается из-за глубины
+            Vector3f look = mc.gameRenderer.getMainCamera().getLookVector();
+            Vec3 side = new Vec3(-look.z(), 0, look.x()).normalize().scale(b.getXsize() / 2);
+            Vec3 c = b.getCenter();
+            for (double y : new double[]{b.minY, b.maxY}) {
+                points.add(new Vec3(c.x, y, c.z).add(side));
+                points.add(new Vec3(c.x, y, c.z).subtract(side));
+            }
+        }
+        for (Vec3 point : points) {
+            float[] p = project(mc, point);
             if (p == null) return;
             minX = Math.min(minX, p[0]);
             maxX = Math.max(maxX, p[0]);
             minY = Math.min(minY, p[1]);
             maxY = Math.max(maxY, p[1]);
         }
-        int screenW = mc.getWindow().getGuiScaledWidth(), screenH = mc.getWindow().getGuiScaledHeight();
+        int screenW = mc.getMainRenderTarget().width, screenH = mc.getMainRenderTarget().height;
+        float gui = (float) mc.getWindow().getGuiScale();
         if (maxX < 0 || maxY < 0 || minX > screenW || minY > screenH) return;
 
         double w = (maxX - minX) * Config.BOX_W.get(), h = (maxY - minY) * Config.BOX_H.get();
@@ -196,7 +310,7 @@ final class Overlay {
             case FRIENDLY -> 0x33FF55;
         };
         int color = ((int) (Config.OPACITY.get() * 255) << 24) | rgb;
-        int th = (int) Math.round(Config.THICKNESS.get());
+        int th = (int) Math.round(Config.THICKNESS.get() * gui);
         g.fill(x0, y0, x1, y0 + th, color);
         g.fill(x0, y1 - th, x1, y1, color);
         g.fill(x0, y0 + th, x0 + th, y1 - th, color);
@@ -207,7 +321,7 @@ final class Overlay {
         int textW = mc.font.width(name);
         if (textW == 0) return;
         // Длинное имя сжимается до ширины рамки (но не уже 50 единиц, чтобы читалось)
-        float scale = (float) Math.min(Config.NAME_SCALE.get(), Math.max(x1 - x0, 50) / (double) textW);
+        float scale = (float) Math.min(Config.NAME_SCALE.get() * gui, Math.max(x1 - x0, 50 * gui) / (double) textW);
         g.pose().pushPose();
         g.pose().translate((x0 + x1) / 2f, y0 - 10 * scale, 0);
         g.pose().scale(scale, scale, 1f);

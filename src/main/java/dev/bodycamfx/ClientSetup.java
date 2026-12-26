@@ -25,7 +25,7 @@ final class ClientSetup {
     }
 
     static void init() {
-        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Config.SPEC, "bodycamfx-v2-client.toml");
         ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new ConfigScreen(parent, false)));
         FMLJavaModLoadingContext.get().getModEventBus().addListener((RegisterKeyMappingsEvent e) -> {
@@ -33,8 +33,7 @@ final class ClientSetup {
             e.register(TOGGLE_BLUR);
             e.register(TOGGLE_BOX);
         });
-        MinecraftForge.EVENT_BUS.addListener(Overlay::captureMatrices);
-        MinecraftForge.EVENT_BUS.addListener(Overlay::draw);
+        MinecraftForge.EVENT_BUS.addListener(Overlay::onRenderStage);
         MinecraftForge.EVENT_BUS.addListener(ClientSetup::tick);
     }
 
