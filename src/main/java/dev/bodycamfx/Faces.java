@@ -33,9 +33,10 @@ final class Faces {
     }
 
     static {
-        add(biped(0.9375f, 24, 8, 10, 4.5), EntityType.VILLAGER, EntityType.WANDERING_TRADER, EntityType.PILLAGER,
-                EntityType.VINDICATOR, EntityType.EVOKER, EntityType.ILLUSIONER, EntityType.WITCH);
-        add(biped(1f, 24, 8, 10, 4.5), EntityType.ZOMBIE_VILLAGER);
+        add(biped(0.9375f, 24, 8, 10, 3.0), EntityType.VILLAGER, EntityType.WANDERING_TRADER, EntityType.WITCH);
+        add(biped(0.9375f, 24, 8, 10, 4.0), EntityType.PILLAGER,
+                EntityType.VINDICATOR, EntityType.EVOKER, EntityType.ILLUSIONER);
+        add(biped(1f, 24, 8, 10, 3.0), EntityType.ZOMBIE_VILLAGER);
         add(biped(0.9375f, 24, 8, 8, 3.5), EntityType.PLAYER);
         add(biped(1f, 24, 8, 8, 3.5), EntityType.ZOMBIE, EntityType.DROWNED, EntityType.SKELETON, EntityType.STRAY);
         add(biped(1.0625f, 24, 8, 8, 3.5), EntityType.HUSK);
@@ -50,6 +51,12 @@ final class Faces {
         add(new Shape(1f, 9, 4, 0, 4, 6, 3, 2, 4.5, 1.5), EntityType.CHICKEN);
         add(new Shape(1f, 9, 3, -4, 8, 8, 8, 8, 4, 3), EntityType.SPIDER);
         add(new Shape(0.7f, 9, 3, -4, 8, 8, 8, 8, 4, 3), EntityType.CAVE_SPIDER);
+    }
+
+    /** Высота глаз и полосы как доли высоты головы (от низа), или null. */
+    static double[] eyeFraction(EntityType<?> type) {
+        Shape s = SHAPES.get(type);
+        return s == null ? null : new double[]{s.eyeY / s.h, s.eyeH / s.h};
     }
 
     /** Вектор взгляда и «верха» головы: [right, up, forward]. */

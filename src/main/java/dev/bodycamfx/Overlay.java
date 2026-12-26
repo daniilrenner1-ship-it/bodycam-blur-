@@ -42,11 +42,17 @@ final class Overlay {
 
     private static final Matrix4f MATRIX = new Matrix4f();
     private static float partial;
+    private static final Matrix4f VIEW_INVERSE = new Matrix4f();
+    /** Кого мы видели живым: только у них можно запомнить, где у головы лицо. */
+    private static final Map<LivingEntity, Boolean> SEEN_ALIVE = new WeakHashMap<>();
     /** Для трупов: где у куска головы лицо и макушка, запоминается в момент смерти. */
     private static final Map<LivingEntity, Vector3d[]> CORPSE_FACES = new WeakHashMap<>();
 
     static void onRenderStage(RenderLevelStageEvent e) {
-        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+        if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+            HeadCapture.HEADS.clear(); // до отрисовки мобов
+        } else if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            VIEW_INVERSE.set(e.getPoseStack().last().pose()).invert();
             MATRIX.set(e.getProjectionMatrix()).mul(e.getPoseStack().last().pose());
             partial = e.getPartialTick();
         } else if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
@@ -95,11 +101,23 @@ final class Overlay {
             if (living == cam.getEntity() && !cam.isDetached()) continue;
             Vec3 pos = living.getPosition(partial);
             AABB box = living.getBoundingBox().move(pos.subtract(living.position()));
-            Faces.Face f = Faces.of(living, partial);
-            out.add(new Target(living, kind(living), living.isDeadOrDying(), box, false, f.center(),
-                    corners(f.center(), f.right().scale(f.w() / 2), f.up().scale(f.h() / 2),
-                            f.forward().scale(f.d() / 2)),
-                    eyeLine(f.center(), f.right(), f.up(), f.forward(), f),
+            SEEN_ALIVE.put(living, true);
+            Vec3 center;
+            Vec3[] corners, eyes;
+            Vector3f[] drawn = HeadCapture.HEADS.get(living);
+            if (drawn != null) {
+                corners = toWorld(cam, drawn);
+                center = average(corners, 0, 0);
+                eyes = modelEyes(cam, corners, Faces.eyeFraction(living.getType()));
+            } else {
+                // модель без доступной головы: считаем по таблице и хитбоксу
+                Faces.Face f = Faces.of(living, partial);
+                center = f.center();
+                corners = corners(center, f.right().scale(f.w() / 2), f.up().scale(f.h() / 2),
+                        f.forward().scale(f.d() / 2));
+                eyes = eyeLine(center, f.right(), f.up(), f.forward(), f);
+            }
+            out.add(new Target(living, kind(living), living.isDeadOrDying(), box, false, center, corners, eyes,
                     pos.distanceTo(cam.getPosition())));
         }
         for (VisceralCompat.Body body : ragdolls.values()) {
@@ -114,7 +132,7 @@ final class Overlay {
                 corners = corners(center, rotate(q, head.half().x, 0, 0), rotate(q, 0, head.half().y, 0),
                         rotate(q, 0, 0, head.half().z));
                 Vector3d[] local = CORPSE_FACES.get(living);
-                if (local == null && body.seconds() < 0.5) {
+                if (local == null && body.seconds() < 0.5 && SEEN_ALIVE.containsKey(living)) {
                     Vec3[] a = Faces.axes(living, partial);
                     Quaterniond inv = new Quaterniond(q).invert();
                     local = new Vector3d[]{vector(a[0]).rotate(inv), vector(a[1]).rotate(inv),
@@ -131,6 +149,42 @@ final class Overlay {
                     body.box().getCenter().distanceTo(cam.getPosition())));
         }
         return out;
+    }
+
+    private static Vec3[] toWorld(Camera cam, Vector3f[] view) {
+        Vec3[] out = new Vec3[8];
+        for (int i = 0; i < 8; i++) {
+            Vector3f v = VIEW_INVERSE.transformPosition(new Vector3f(view[i]));
+            out[i] = cam.getPosition().add(v.x, v.y, v.z);
+        }
+        return out;
+    }
+
+    /** Среднее углов, у которых биты из mask равны value. */
+    private static Vec3 average(Vec3[] c, int mask, int value) {
+        Vec3 sum = Vec3.ZERO;
+        int n = 0;
+        for (int i = 0; i < 8; i++) {
+            if ((i & mask) == value) {
+                sum = sum.add(c[i]);
+                n++;
+            }
+        }
+        return sum.scale(1.0 / n);
+    }
+
+    /** Полоса на глазах по нарисованной голове: поворачивается и наклоняется вместе с ней. */
+    private static Vec3[] modelEyes(Camera cam, Vec3[] c, double[] eye) {
+        if (eye == null) return null;
+        Vec3 face = average(c, 4, 0);
+        Vec3 forward = face.subtract(average(c, 4, 4)).normalize();
+        Vec3 up = average(c, 2, 0).subtract(average(c, 2, 2));
+        Vec3 side = average(c, 1, 1).subtract(average(c, 1, 0)).scale(0.5 * Config.EYES_W.get());
+        // eye[0] считается от низа головы, face лежит на середине высоты
+        Vec3 mid = face.add(up.scale(eye[0] - 0.5 + Config.EYES_Y.get() * 0.5)).add(forward.scale(0.01));
+        if (cam.getPosition().subtract(mid).normalize().dot(forward) < 0.15) return null;
+        Vec3 half = up.scale(eye[1] * Config.EYES_H.get() / 2);
+        return new Vec3[]{mid.subtract(side), mid.add(side), mid.subtract(half), mid.add(half)};
     }
 
     private static Vector3d vector(Vec3 v) {
@@ -287,6 +341,7 @@ final class Overlay {
                 points.add(new Vec3(c.x, y, c.z).subtract(side));
             }
         }
+        if (!t.corpse && t.corners != null) java.util.Collections.addAll(points, t.corners);
         for (Vec3 point : points) {
             float[] p = project(mc, point);
             if (p == null) return;

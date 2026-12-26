@@ -54,7 +54,8 @@ final class ConfigScreen extends Screen {
             choice("Вид", Config.BLUR_STYLE, Config.BlurStyle.values(), m -> m.title);
             choice("Форма", Config.BLUR_SHAPE, Config.BlurShape.values(), m -> m.title);
             choice("Качество", Config.QUALITY, Config.Quality.values(), m -> m.title);
-            slider("Сила", Config.BLUR_STRENGTH, 2, 32);
+            slider("Сила размытия", Config.BLUR_STRENGTH, 2, 32);
+            slider("Клеток мозаики", Config.MOSAIC, 3, 32);
             slider("Ширина", Config.BLUR_W, 0.3, 3);
             slider("Высота", Config.BLUR_H, 0.3, 3);
             slider("Сдвиг X", Config.BLUR_X, -2, 2);

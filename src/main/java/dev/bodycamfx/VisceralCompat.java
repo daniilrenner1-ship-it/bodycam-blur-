@@ -58,7 +58,11 @@ final class VisceralCompat {
                             new Vector3d(p[o + 3], p[o + 4], p[o + 5]),
                             new Quaterniond(p[o + 6], p[o + 7], p[o + 8], p[o + 9]));
                 }
-                out.put(entity, new Body(entity, (Boolean) row[1], (Double) row[2], box, head));
+                Object corpse = corpses.get(entity);
+                // после перезахода Visceral восстанавливает трупы с «живой» сущностью, поэтому флагу API мало
+                boolean alive = (Boolean) row[1] && corpse != null && (Boolean) field(corpse, "knockdown")
+                        && entity.level().getEntity(entity.getId()) == entity;
+                out.put(entity, new Body(entity, alive, (Double) row[2], box, head));
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             broken = true; // другая версия Visceral: остальной мод продолжает работать

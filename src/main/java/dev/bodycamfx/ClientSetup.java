@@ -34,6 +34,7 @@ final class ClientSetup {
             e.register(TOGGLE_BOX);
         });
         MinecraftForge.EVENT_BUS.addListener(Overlay::onRenderStage);
+        MinecraftForge.EVENT_BUS.addListener(HeadCapture::attach);
         MinecraftForge.EVENT_BUS.addListener(ClientSetup::tick);
     }
 

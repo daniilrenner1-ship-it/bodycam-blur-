@@ -21,21 +21,20 @@ final class Blur {
         ensure(main.width, main.height);
         RenderSystem.disableScissor();
 
-        // Сила зависит от размера лица, чтобы вблизи и вдали оно было скрыто одинаково.
-        double strength = Config.BLUR_STRENGTH.get();
-        int cells = Math.max(2, (int) Math.round(64 / strength));
-        int sw = Math.max(2, Math.min(w, cells));
-        int sh = Math.max(2, Math.min(h, Math.round((float) cells * h / w)));
         boolean smooth = Config.BLUR_STYLE.get() == Config.BlurStyle.SMOOTH;
+        // Число клеток по ширине лица одинаково вблизи и вдали
+        int cells = smooth ? Math.max(2, (int) Math.round(64 / Config.BLUR_STRENGTH.get()))
+                : (int) Math.round(Config.MOSAIC.get());
+        int sw = Math.max(2, Math.min(w, cells));
+        int sh = Math.max(2, Math.min(h, Math.round((float) sw * h / w)));
         Config.Quality q = Config.QUALITY.get();
 
-        // Уменьшение
+        // Уменьшение ступенями по 2: иначе клетка берёт случайные пиксели и мерцает
         RenderTarget src = main, dst = a;
         int sx = left, sy = bottom, cw = w, ch = h;
         do {
-            boolean stepwise = smooth && q != Config.Quality.LOW;
-            int nw = stepwise ? Math.max(sw, cw / 2) : sw;
-            int nh = stepwise ? Math.max(sh, ch / 2) : sh;
+            int nw = Math.max(sw, cw / 2);
+            int nh = Math.max(sh, ch / 2);
             blit(src, sx, sy, cw, ch, dst, 0, 0, nw, nh, true);
             src = dst;
             dst = src == a ? b : a;

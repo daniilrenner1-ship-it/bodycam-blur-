@@ -32,7 +32,7 @@ public final class Config {
     public static final ForgeConfigSpec.EnumValue<BlurStyle> BLUR_STYLE;
     public static final ForgeConfigSpec.EnumValue<BlurShape> BLUR_SHAPE;
     public static final ForgeConfigSpec.EnumValue<Quality> QUALITY;
-    public static final ForgeConfigSpec.DoubleValue BLUR_STRENGTH, BLUR_W, BLUR_H, BLUR_X, BLUR_Y, BLUR_DIST;
+    public static final ForgeConfigSpec.DoubleValue BLUR_STRENGTH, MOSAIC, BLUR_W, BLUR_H, BLUR_X, BLUR_Y, BLUR_DIST;
     public static final ForgeConfigSpec.BooleanValue EYES;
     public static final ForgeConfigSpec.DoubleValue EYES_W, EYES_H, EYES_Y;
 
@@ -49,6 +49,7 @@ public final class Config {
         BLUR_SHAPE = b.defineEnum("shape", BlurShape.RECT);
         QUALITY = b.defineEnum("quality", Quality.MEDIUM);
         BLUR_STRENGTH = b.defineInRange("strength", 10.0, 2.0, 32.0);
+        MOSAIC = b.defineInRange("mosaicCells", 6.0, 3.0, 32.0);
         BLUR_W = b.defineInRange("width", 1.0, 0.3, 3.0);
         BLUR_H = b.defineInRange("height", 1.0, 0.3, 3.0);
         BLUR_X = b.defineInRange("offsetX", 0.0, -2.0, 2.0);
