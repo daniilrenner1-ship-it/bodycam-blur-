@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.RenderLivingEvent;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
@@ -34,7 +35,7 @@ final class ClientSetup {
             e.register(TOGGLE_BOX);
         });
         MinecraftForge.EVENT_BUS.addListener(Overlay::onRenderStage);
-        MinecraftForge.EVENT_BUS.addListener(HeadCapture::attach);
+        MinecraftForge.EVENT_BUS.addListener((RenderLivingEvent.Pre<?, ?> e) -> HeadCapture.attach(e));
         MinecraftForge.EVENT_BUS.addListener(ClientSetup::tick);
     }
 
