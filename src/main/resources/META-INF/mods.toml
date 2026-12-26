@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="bodycamfx"
+version="1.0.0"
+displayName="Bodycam FX"
+description="Face blur and target outlines in the style of Bodycam."
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.bodycamfx]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47.3.0,)"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.bodycamfx]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.bodycamfx]]
+    modId="visceral"
+    mandatory=false
+    versionRange="[1.1.2,)"
+    ordering="AFTER"
+    side="CLIENT"
