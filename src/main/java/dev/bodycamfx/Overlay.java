@@ -2,11 +2,12 @@ package dev.bodycamfx;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.NeutralMob;
@@ -103,21 +104,18 @@ final class Overlay {
             AABB box = living.getBoundingBox().move(pos.subtract(living.position()));
             SEEN_ALIVE.put(living, true);
             Vec3 center;
-            Vec3[] corners, eyes;
-            Vector3f[] drawn = HeadCapture.HEADS.get(living);
+            Vec3[] corners;
+            Vector3f[] drawn = Config.ANCHOR.get() == Config.Anchor.MODEL ? HeadCapture.HEADS.get(living) : null;
             if (drawn != null) {
                 corners = toWorld(cam, drawn);
                 center = average(corners, 0, 0);
-                eyes = modelEyes(cam, corners, Faces.eyeFraction(living.getType()));
             } else {
-                // модель без доступной головы: считаем по таблице и хитбоксу
-                Faces.Face f = Faces.of(living, partial);
+                Faces.Face f = Faces.onHitbox(living, partial, box);
                 center = f.center();
                 corners = corners(center, f.right().scale(f.w() / 2), f.up().scale(f.h() / 2),
                         f.forward().scale(f.d() / 2));
-                eyes = eyeLine(center, f.right(), f.up(), f.forward(), f);
             }
-            out.add(new Target(living, kind(living), living.isDeadOrDying(), box, false, center, corners, eyes,
+            out.add(new Target(living, kind(living), living.isDeadOrDying(), box, false, center, corners, null,
                     pos.distanceTo(cam.getPosition())));
         }
         for (VisceralCompat.Body body : ragdolls.values()) {
@@ -142,7 +140,7 @@ final class Overlay {
                 if (local != null) {
                     eyes = eyeLine(center, rotate(q, local[0].x, local[0].y, local[0].z),
                             rotate(q, local[1].x, local[1].y, local[1].z),
-                            rotate(q, local[2].x, local[2].y, local[2].z), Faces.of(living, partial));
+                            rotate(q, local[2].x, local[2].y, local[2].z), living, head);
                 }
             }
             out.add(new Target(living, kind(living), !body.alive(), body.box(), true, center, corners, eyes,
@@ -173,20 +171,6 @@ final class Overlay {
         return sum.scale(1.0 / n);
     }
 
-    /** Полоса на глазах по нарисованной голове: поворачивается и наклоняется вместе с ней. */
-    private static Vec3[] modelEyes(Camera cam, Vec3[] c, double[] eye) {
-        if (eye == null) return null;
-        Vec3 face = average(c, 4, 0);
-        Vec3 forward = face.subtract(average(c, 4, 4)).normalize();
-        Vec3 up = average(c, 2, 0).subtract(average(c, 2, 2));
-        Vec3 side = average(c, 1, 1).subtract(average(c, 1, 0)).scale(0.5 * Config.EYES_W.get());
-        // eye[0] считается от низа головы, face лежит на середине высоты
-        Vec3 mid = face.add(up.scale(eye[0] - 0.5 + Config.EYES_Y.get() * 0.5)).add(forward.scale(0.01));
-        if (cam.getPosition().subtract(mid).normalize().dot(forward) < 0.15) return null;
-        Vec3 half = up.scale(eye[1] * Config.EYES_H.get() / 2);
-        return new Vec3[]{mid.subtract(side), mid.add(side), mid.subtract(half), mid.add(half)};
-    }
-
     private static Vector3d vector(Vec3 v) {
         return new Vector3d(v.x, v.y, v.z);
     }
@@ -205,16 +189,21 @@ final class Overlay {
         return out;
     }
 
-    /** null, если глаза неизвестны или лицо отвёрнуто от камеры. */
-    private static Vec3[] eyeLine(Vec3 center, Vec3 r, Vec3 u, Vec3 f, Faces.Face face) {
-        if (Double.isNaN(face.eyeY())) return null;
-        double h = face.eyeH() * Config.EYES_H.get();
-        Vec3 mid = center.add(f.scale(face.d() / 2 + 0.01))
-                .add(u.scale(face.eyeY() + Config.EYES_Y.get() * face.h() / 2));
+    /** Четыре угла полосы на лице трупа; null, если полосы нет или лицо отвёрнуто. */
+    private static Vec3[] eyeLine(Vec3 center, Vec3 r, Vec3 u, Vec3 f, LivingEntity e,
+                                  VisceralCompat.Head head) {
+        Bars.Mob bar = Bars.of(e.getType());
+        if (bar == null || !bar.on.get()) return null;
+        double[] dims = Faces.dims(e.getType());
+        double pixel = 2 * Math.max(head.half().x, Math.max(head.half().y, head.half().z)) / Math.max(dims[0], dims[1]);
+        Vec3 mid = center.add(f.scale((dims[2] / 2 + 0.6) * pixel))
+                .add(u.scale((bar.eye.get() - dims[1] / 2) * pixel));
         Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (cam.subtract(mid).normalize().dot(f) < 0.15) return null;
-        Vec3 side = r.scale(face.w() / 2 * Config.EYES_W.get());
-        return new Vec3[]{mid.subtract(side), mid.add(side), mid.subtract(u.scale(h / 2)), mid.add(u.scale(h / 2))};
+        Vec3 side = r.scale(dims[0] / 2 * pixel * bar.width.get());
+        Vec3 up = u.scale(bar.height.get() * pixel / 2);
+        return new Vec3[]{mid.subtract(side).add(up), mid.subtract(side).subtract(up),
+                mid.add(side).subtract(up), mid.add(side).add(up)};
     }
 
     private static Kind kind(LivingEntity e) {
@@ -257,11 +246,14 @@ final class Overlay {
             case WHILE_ALIVE -> !t.dead;
         };
         // у лежащего трупа центр головы может касаться пола, поэтому проверяем и точку выше
-        return allowed && mode && (visible(mc, t.head) || visible(mc, t.head.add(0, 0.25, 0)));
+        return allowed && mode && (visible(mc, t.head) || visible(mc, t.head.add(0, 0.25, 0))
+                || (!t.corpse && visible(mc, t.entity.getEyePosition(partial))));
     }
 
     private static void blur(Minecraft mc, GuiGraphics g, Target t) {
         if (!faceAllowed(mc, t)) return;
+        Bars.Mob bar = Bars.of(t.entity.getType());
+        if (!Config.BLUR_WITH_BAR.get() && Config.EYES.get() && bar != null && bar.on.get()) return;
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         for (Vec3 corner : t.corners) {
             float[] p = project(mc, corner);
@@ -293,22 +285,20 @@ final class Overlay {
         }
     }
 
+    /** Только трупы: у живых полоса нарисована на самой модели. */
     private static void eyes(Minecraft mc, GuiGraphics g, Target t) {
-        if (t.eyes == null || !faceAllowed(mc, t)) return;
-        float[] left = project(mc, t.eyes[0]), right = project(mc, t.eyes[1]);
-        float[] low = project(mc, t.eyes[2]), high = project(mc, t.eyes[3]);
-        if (left == null || right == null || low == null || high == null) return;
-        int length = Math.round((float) Math.hypot(right[0] - left[0], right[1] - left[1]));
-        int thick = Math.max(1, Math.round((float) Math.hypot(high[0] - low[0], high[1] - low[1])));
-        g.pose().pushPose();
-        g.pose().translate((left[0] + right[0]) / 2, (left[1] + right[1]) / 2, 0);
-        float angle = (float) Math.atan2(right[1] - left[1], right[0] - left[0]);
-        // угол держим в пределах ±90°, чтобы квад не вывернулся изнанкой
-        if (angle > Math.PI / 2) angle -= (float) Math.PI;
-        if (angle < -Math.PI / 2) angle += (float) Math.PI;
-        g.pose().mulPose(Axis.ZP.rotation(angle));
-        g.fill(-length / 2, -thick / 2, length - length / 2, thick - thick / 2, 0xFF000000);
-        g.pose().popPose();
+        if (t.eyes == null || t.dist > Config.BLUR_DIST.get() || !visible(mc, t.head.add(0, 0.25, 0))) return;
+        float[][] p = new float[4][];
+        for (int i = 0; i < 4; i++) {
+            p[i] = project(mc, t.eyes[i]);
+            if (p[i] == null) return;
+        }
+        VertexConsumer out = g.bufferSource().getBuffer(RenderType.gui());
+        Matrix4f m = g.pose().last().pose();
+        // в обе стороны: неизвестно, как лежит голова
+        for (int i = 0; i < 4; i++) out.vertex(m, p[i][0], p[i][1], 0).color(0, 0, 0, 255).endVertex();
+        for (int i = 3; i >= 0; i--) out.vertex(m, p[i][0], p[i][1], 0).color(0, 0, 0, 255).endVertex();
+        g.flush();
     }
 
     private static void box(Minecraft mc, GuiGraphics g, Target t) {
@@ -326,22 +316,10 @@ final class Overlay {
 
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         List<Vec3> points = new ArrayList<>();
-        if (t.corpse) {
-            for (int i = 0; i < 8; i++) {
-                points.add(new Vec3((i & 1) == 0 ? b.minX : b.maxX,
-                        (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ));
-            }
-        } else {
-            // ширина хитбокса поперёк взгляда: рамка не раздувается из-за глубины
-            Vector3f look = mc.gameRenderer.getMainCamera().getLookVector();
-            Vec3 side = new Vec3(-look.z(), 0, look.x()).normalize().scale(b.getXsize() / 2);
-            Vec3 c = b.getCenter();
-            for (double y : new double[]{b.minY, b.maxY}) {
-                points.add(new Vec3(c.x, y, c.z).add(side));
-                points.add(new Vec3(c.x, y, c.z).subtract(side));
-            }
+        for (int i = 0; i < 8; i++) {
+            points.add(new Vec3((i & 1) == 0 ? b.minX : b.maxX,
+                    (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ));
         }
-        if (!t.corpse && t.corners != null) java.util.Collections.addAll(points, t.corners);
         for (Vec3 point : points) {
             float[] p = project(mc, point);
             if (p == null) return;

@@ -9,6 +9,11 @@ public final class Config {
         public final String title;
         BlurMode(String t) { title = t; }
     }
+    public enum Anchor {
+        HITBOX("За хитбоксом"), MODEL("За головой модели");
+        public final String title;
+        Anchor(String t) { title = t; }
+    }
     public enum BlurStyle {
         SMOOTH("Размытие"), PIXEL("Пиксели"), BLACK("Чёрная плашка");
         public final String title;
@@ -34,7 +39,8 @@ public final class Config {
     public static final ForgeConfigSpec.EnumValue<Quality> QUALITY;
     public static final ForgeConfigSpec.DoubleValue BLUR_STRENGTH, MOSAIC, BLUR_W, BLUR_H, BLUR_X, BLUR_Y, BLUR_DIST;
     public static final ForgeConfigSpec.BooleanValue EYES;
-    public static final ForgeConfigSpec.DoubleValue EYES_W, EYES_H, EYES_Y;
+    public static final ForgeConfigSpec.BooleanValue BLUR_WITH_BAR;
+    public static final ForgeConfigSpec.EnumValue<Anchor> ANCHOR;
 
     public static final ForgeConfigSpec.BooleanValue BOX, NAMES, BOX_CORPSES, THROUGH_WALLS,
             BOX_HOSTILE, BOX_NEUTRAL, BOX_FRIENDLY, BOX_PLAYERS;
@@ -60,9 +66,8 @@ public final class Config {
         BLUR_FRIENDLY = b.define("friendly", true);
         BLUR_PLAYERS = b.define("players", true);
         EYES = b.define("eyes", true);
-        EYES_W = b.defineInRange("eyesWidth", 1.0, 0.5, 2.0);
-        EYES_H = b.defineInRange("eyesHeight", 1.0, 0.5, 3.0);
-        EYES_Y = b.defineInRange("eyesOffsetY", 0.0, -1.0, 1.0);
+        BLUR_WITH_BAR = b.define("blurMobsWithBar", false);
+        ANCHOR = b.defineEnum("anchor", Anchor.HITBOX);
         b.pop().push("outline");
         BOX = b.define("enabled", true);
         NAMES = b.define("names", true);
@@ -81,6 +86,7 @@ public final class Config {
         BOX_FRIENDLY = b.define("friendly", true);
         BOX_PLAYERS = b.define("players", true);
         b.pop();
+        Bars.define(b);
         SPEC = b.build();
     }
 }

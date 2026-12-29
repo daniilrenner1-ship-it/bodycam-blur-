@@ -28,9 +28,11 @@ final class ConfigScreen extends Screen {
     protected void init() {
         index = 0;
         addRenderableWidget(Button.builder(Component.literal(outline ? "Блюр" : "[ Блюр ]"),
-                x -> minecraft.setScreen(new ConfigScreen(parent, false))).bounds(width / 2 - W - 2, 4, W, 20).build());
+                x -> minecraft.setScreen(new ConfigScreen(parent, false))).bounds(width / 2 - 155, 4, 100, 20).build());
         addRenderableWidget(Button.builder(Component.literal(outline ? "[ Обводка ]" : "Обводка"),
-                x -> minecraft.setScreen(new ConfigScreen(parent, true))).bounds(width / 2 + 2, 4, W, 20).build());
+                x -> minecraft.setScreen(new ConfigScreen(parent, true))).bounds(width / 2 - 50, 4, 100, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Полосы"),
+                x -> minecraft.setScreen(new BarScreen(parent, null))).bounds(width / 2 + 55, 4, 100, 20).build());
         if (outline) {
             toggle("Обводка", Config.BOX);
             toggle("Имена", Config.NAMES);
@@ -65,10 +67,8 @@ final class ConfigScreen extends Screen {
             toggle("Нейтральные", Config.BLUR_NEUTRAL);
             toggle("Мирные", Config.BLUR_FRIENDLY);
             toggle("Игроки", Config.BLUR_PLAYERS);
-            toggle("Полоса на глазах", Config.EYES);
-            slider("Ширина полосы", Config.EYES_W, 0.5, 2);
-            slider("Высота полосы", Config.EYES_H, 0.5, 3);
-            slider("Сдвиг полосы", Config.EYES_Y, -1, 1);
+            choice("Блюр следует", Config.ANCHOR, Config.Anchor.values(), m -> m.title);
+            toggle("Блюр с полосой", Config.BLUR_WITH_BAR);
         }
         addRenderableWidget(Button.builder(Component.literal("Готово"), x -> onClose())
                 .bounds(width / 2 - W / 2, height - 24, W, 20).build());

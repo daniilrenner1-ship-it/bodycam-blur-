@@ -4,6 +4,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
@@ -53,10 +54,20 @@ final class Faces {
         add(new Shape(0.7f, 9, 3, -4, 8, 8, 8, 8, 4, 3), EntityType.CAVE_SPIDER);
     }
 
-    /** Высота глаз и полосы как доли высоты головы (от низа), или null. */
-    static double[] eyeFraction(EntityType<?> type) {
+    /** Ширина, высота и глубина головы в пикселях модели. */
+    static double[] dims(EntityType<?> type) {
         Shape s = SHAPES.get(type);
-        return s == null ? null : new double[]{s.eyeY / s.h, s.eyeH / s.h};
+        return s == null ? new double[]{8, 8, 8} : new double[]{s.w, s.h, s.d};
+    }
+
+    /** Голова у верхушки хитбокса для гуманоидов; для остальных обычный расчёт. */
+    static Face onHitbox(LivingEntity e, float partial, AABB box) {
+        Face f = of(e, partial);
+        Shape s = SHAPES.get(e.getType());
+        if (s == null || s.pivotF != 0 || e.getPose() == Pose.SLEEPING) return f;
+        Vec3 c = box.getCenter();
+        return new Face(new Vec3(c.x, box.maxY - f.h() / 2, c.z), f.right(), f.up(), f.forward(),
+                f.w(), f.h(), f.d(), f.eyeY(), f.eyeH());
     }
 
     /** Вектор взгляда и «верха» головы: [right, up, forward]. */
