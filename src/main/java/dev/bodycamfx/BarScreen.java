@@ -38,10 +38,12 @@ final class BarScreen extends Screen {
         }
         int y = height - 22;
         addRenderableWidget(CycleButton.onOffBuilder(Config.EYES.get())
-                .create(width / 2 - 182, y, 88, 20, Component.literal("Полосы"), (btn, v) -> Config.EYES.set(v)));
-        button("Все вкл", width / 2 - 92, y, 88, () -> all(true));
-        button("Все выкл", width / 2 + 2, y, 88, () -> all(false));
-        button("Назад", width / 2 + 92, y, 90, () -> minecraft.setScreen(new ConfigScreen(parent, false)));
+                .create(width / 2 - 182, y, 80, 20, Component.literal("Полосы"), (btn, v) -> Config.EYES.set(v)));
+        addRenderableWidget(CycleButton.onOffBuilder(Config.FA_BARS.get())
+                .create(width / 2 - 100, y, 80, 20, Component.literal("Fresh A."), (btn, v) -> Config.FA_BARS.set(v)));
+        button("Все вкл", width / 2 - 18, y, 66, () -> all(true));
+        button("Все выкл", width / 2 + 50, y, 66, () -> all(false));
+        button("Назад", width / 2 + 118, y, 64, () -> minecraft.setScreen(new ConfigScreen(parent, false)));
     }
 
     private void all(boolean on) {
@@ -52,17 +54,26 @@ final class BarScreen extends Screen {
     private void editor() {
         int x = width / 2 - 100;
         addRenderableWidget(CycleButton.onOffBuilder(mob.on.get())
-                .create(x, 30, 200, 20, Component.literal("Полоса"), (btn, v) -> mob.on.set(v)));
-        slider("Ширина (от головы)", mob.width, 0.5, 2, x, 54);
-        slider("Высота, пикселей", mob.height, 0.5, 5, x, 78);
-        slider("Положение от низа головы", mob.eye, 0.5, 9.5, x, 102);
-        button("По умолчанию", x, 126, 200, () -> {
-            mob.width.set(1.0);
+                .create(x, 20, 200, 20, Component.literal("Полоса"), (btn, v) -> mob.on.set(v)));
+        slider("Ширина (от головы)", mob.width, 0.5, 3, x, 42);
+        slider("Высота, пикселей", mob.height, 0.5, 5, x, 64);
+        slider("Положение от низа головы", mob.eye, 0.5, 9.5, x, 86);
+        slider("Отступ от лица, пикселей", mob.offset, 0.02, 1, x, 108);
+        addRenderableWidget(CycleButton.onOffBuilder(mob.wrap.get())
+                .create(x, 130, 200, 20, Component.literal("Заход на бока"), (btn, v) -> mob.wrap.set(v)));
+        button("По умолчанию", x, 152, 200, () -> {
+            mob.width.set(1.2);
             mob.height.set(2.0);
             mob.eye.set(mob.defaultEye);
+            mob.offset.set(mob.defaultOffset);
+            mob.wrap.set(true);
             rebuildWidgets();
         });
-        button("Назад", x, 150, 200, () -> minecraft.setScreen(new BarScreen(parent, null)));
+        button("Ширину и высоту — всем", x, 174, 200, () -> Bars.MOBS.values().forEach(m -> {
+            m.width.set(mob.width.get());
+            m.height.set(mob.height.get());
+        }));
+        button("Назад", x, 196, 200, () -> minecraft.setScreen(new BarScreen(parent, null)));
     }
 
     private void button(String name, int x, int y, int w, Runnable action) {

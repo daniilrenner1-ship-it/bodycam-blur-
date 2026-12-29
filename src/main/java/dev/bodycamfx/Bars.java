@@ -13,7 +13,9 @@ final class Bars {
         final double defaultEye;
         final boolean defaultOn;
         ForgeConfigSpec.BooleanValue on;
-        ForgeConfigSpec.DoubleValue width, height, eye;
+        ForgeConfigSpec.DoubleValue width, height, eye, offset;
+        ForgeConfigSpec.BooleanValue wrap;
+        double defaultOffset = 0.3;
 
         private Mob(String title, double eye, boolean on) {
             this.title = title;
@@ -29,26 +31,28 @@ final class Bars {
     }
 
     static {
-        // 4-й пиксель снизу = центр 3.5; 5-6-й пиксели = центр 5
-        add("zombie", "Зомби", 3.5);
-        add("husk", "Кадавр", 3.5);
-        add("drowned", "Утопленник", 3.5);
-        add("zombie_villager", "Зомби-житель", 3.5);
-        add("skeleton", "Скелет", 3.5);
-        add("stray", "Зимогор", 3.5);
-        add("wither_skeleton", "Визер-скелет", 3.5);
-        add("villager", "Житель", 3.5);
-        add("wandering_trader", "Торговец", 3.5);
-        add("witch", "Ведьма", 3.5);
-        add("pillager", "Разбойник", 3.5);
-        add("vindicator", "Поборник", 3.5);
-        add("evoker", "Заклинатель", 3.5);
-        add("illusioner", "Иллюзионист", 3.5);
+        // eye: середина полосы в пикселях от низа головы
+        add("zombie", "Зомби", 4);
+        add("husk", "Кадавр", 4);
+        add("drowned", "Утопленник", 4);
+        add("zombie_villager", "Зомби-житель", 4);
+        add("skeleton", "Скелет", 4);
+        add("stray", "Зимогор", 4);
+        add("wither_skeleton", "Визер-скелет", 4);
+        add("villager", "Житель", 4);
+        add("wandering_trader", "Торговец", 4);
+        add("witch", "Ведьма", 4);
+        add("pillager", "Разбойник", 4);
+        add("vindicator", "Поборник", 4);
+        add("evoker", "Заклинатель", 4);
+        add("illusioner", "Иллюзионист", 4);
         add("piglin", "Пиглин", 5);
         add("piglin_brute", "Брутальный пиглин", 5);
         add("zombified_piglin", "Зомби-пиглин", 5);
         add("creeper", "Крипер", 5);
-        MOBS.put("player", new Mob("Игрок", 3.5, false));
+        Mob player = new Mob("Игрок", 3, true);
+        player.defaultOffset = 0.55; // второй слой скина
+        MOBS.put("player", player);
     }
 
     static void define(ForgeConfigSpec.Builder b) {
@@ -56,9 +60,11 @@ final class Bars {
         MOBS.forEach((id, m) -> {
             b.push(id);
             m.on = b.define("enabled", m.defaultOn);
-            m.width = b.defineInRange("width", 1.0, 0.5, 2.0);
+            m.width = b.defineInRange("width", 1.2, 0.5, 3.0);
             m.height = b.defineInRange("heightPixels", 2.0, 0.5, 5.0);
             m.eye = b.defineInRange("eyePixel", m.defaultEye, 0.5, 9.5);
+            m.offset = b.defineInRange("offset", m.defaultOffset, 0.02, 1.0);
+            m.wrap = b.define("wrapSides", true);
             b.pop();
         });
         b.pop();

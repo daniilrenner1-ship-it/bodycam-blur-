@@ -26,7 +26,7 @@ final class ClientSetup {
     }
 
     static void init() {
-        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Config.SPEC, "bodycamfx-v3-client.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Config.SPEC, "bodycamfx-v4-client.toml");
         ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new ConfigScreen(parent, false)));
         FMLJavaModLoadingContext.get().getModEventBus().addListener((RegisterKeyMappingsEvent e) -> {

@@ -12,7 +12,7 @@ final class Blur {
     private static RenderTarget a, b;
 
     /** Координаты в пикселях экрана, начало сверху слева. */
-    static void apply(int x0, int y0, int x1, int y1) {
+    static void apply(int x0, int y0, int x1, int y1, int fullWidth) {
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         int left = Math.max(0, x0), right = Math.min(main.width, x1);
         int bottom = Math.max(0, main.height - y1), top = Math.min(main.height, main.height - y0);
@@ -25,8 +25,9 @@ final class Blur {
         // Число клеток по ширине лица одинаково вблизи и вдали
         int cells = smooth ? Math.max(2, (int) Math.round(64 / Config.BLUR_STRENGTH.get()))
                 : (int) Math.round(Config.MOSAIC.get());
-        int sw = Math.max(2, Math.min(w, cells));
-        int sh = Math.max(2, Math.min(h, Math.round((float) sw * h / w)));
+        // при обрезке стеной клетки остаются того же размера
+        int sw = Math.max(1, Math.min(w, Math.round((float) cells * w / Math.max(1, fullWidth))));
+        int sh = Math.max(1, Math.min(h, Math.round((float) sw * h / w)));
         Config.Quality q = Config.QUALITY.get();
 
         // Уменьшение ступенями по 2: иначе клетка берёт случайные пиксели и мерцает

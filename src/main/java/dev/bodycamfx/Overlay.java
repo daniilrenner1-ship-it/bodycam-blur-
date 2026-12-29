@@ -105,12 +105,16 @@ final class Overlay {
             SEEN_ALIVE.put(living, true);
             Vec3 center;
             Vec3[] corners;
-            Vector3f[] drawn = Config.ANCHOR.get() == Config.Anchor.MODEL ? HeadCapture.HEADS.get(living) : null;
-            if (drawn != null) {
-                corners = toWorld(cam, drawn);
+            Vector3f[] drawn = HeadCapture.HEADS.get(living);
+            Vec3[] model = drawn == null ? null : toWorld(cam, drawn);
+            if (model != null && Config.FA_BOX.get()) {
+                for (Vec3 p : model) box = box.minmax(new AABB(p, p));
+            }
+            if (model != null && Config.FA_BLUR.get()) {
+                corners = model;
                 center = average(corners, 0, 0);
             } else {
-                Faces.Face f = Faces.onHitbox(living, partial, box);
+                Faces.Face f = Faces.onHitbox(living, partial, living.getBoundingBox().move(pos.subtract(living.position())));
                 center = f.center();
                 corners = corners(center, f.right().scale(f.w() / 2), f.up().scale(f.h() / 2),
                         f.forward().scale(f.d() / 2));
@@ -200,7 +204,7 @@ final class Overlay {
                 .add(u.scale((bar.eye.get() - dims[1] / 2) * pixel));
         Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (cam.subtract(mid).normalize().dot(f) < 0.15) return null;
-        Vec3 side = r.scale(dims[0] / 2 * pixel * bar.width.get());
+        Vec3 side = r.scale(dims[0] / 2 * pixel * Math.min(bar.width.get(), 1.2));
         Vec3 up = u.scale(bar.height.get() * pixel / 2);
         return new Vec3[]{mid.subtract(side).add(up), mid.subtract(side).subtract(up),
                 mid.add(side).subtract(up), mid.add(side).add(up)};
@@ -245,9 +249,7 @@ final class Overlay {
             case AFTER_DEATH -> t.dead;
             case WHILE_ALIVE -> !t.dead;
         };
-        // у лежащего трупа центр головы может касаться пола, поэтому проверяем и точку выше
-        return allowed && mode && (visible(mc, t.head) || visible(mc, t.head.add(0, 0.25, 0))
-                || (!t.corpse && visible(mc, t.entity.getEyePosition(partial))));
+        return allowed && mode;
     }
 
     private static void blur(Minecraft mc, GuiGraphics g, Target t) {
@@ -269,18 +271,46 @@ final class Overlay {
         int x0 = (int) Math.floor(cx - rx), x1 = (int) Math.ceil(cx + rx);
         int y0 = (int) Math.floor(cy - ry), y1 = (int) Math.ceil(cy + ry);
 
+        // Выглядывает из-за стены: лучи по 27 точкам головы, закрываем ту часть, что видна
+        float visMinX = Float.MAX_VALUE, visMinY = Float.MAX_VALUE, visMaxX = -Float.MAX_VALUE, visMaxY = -Float.MAX_VALUE;
+        int seen = 0;
+        Vec3 o = t.corners[0];
+        Vec3 ax = t.corners[1].subtract(o), ay = t.corners[2].subtract(o), az = t.corners[4].subtract(o);
+        for (int i = 0; i < 27; i++) {
+            Vec3 point = o.add(ax.scale(i % 3 / 2.0)).add(ay.scale(i / 3 % 3 / 2.0)).add(az.scale(i / 9 / 2.0));
+            if (!visible(mc, point)) continue;
+            float[] p = project(mc, point);
+            if (p == null) continue;
+            seen++;
+            visMinX = Math.min(visMinX, p[0]);
+            visMaxX = Math.max(visMaxX, p[0]);
+            visMinY = Math.min(visMinY, p[1]);
+            visMaxY = Math.max(visMaxY, p[1]);
+        }
+        if (seen == 0) return;
+        int fullWidth = x1 - x0;
+        if (seen < 27) {
+            int padX = (x1 - x0) / 4, padY = (y1 - y0) / 4;
+            x0 = Math.max(x0, (int) visMinX - padX);
+            x1 = Math.min(x1, (int) visMaxX + padX);
+            y0 = Math.max(y0, (int) visMinY - padY);
+            y1 = Math.min(y1, (int) visMaxY + padY);
+            if (x1 <= x0 || y1 <= y0) return;
+        }
+
         if (Config.BLUR_STYLE.get() != Config.BlurStyle.BLACK) {
             g.flush();
-            Blur.apply(x0, y0, x1, y1);
+            Blur.apply(x0, y0, x1, y1, fullWidth);
         } else if (Config.BLUR_SHAPE.get() == Config.BlurShape.RECT) {
             g.fill(x0, y0, x1, y1, 0xFF000000);
         } else {
             int strips = Config.QUALITY.get().ovalStrips;
             for (int i = 0; i < strips; i++) {
                 double dy = (i + 0.5) / strips * 2 - 1;
-                double half = rx * Math.sqrt(1 - dy * dy);
-                g.fill((int) (cx - half), y0 + i * (y1 - y0) / strips,
-                        (int) (cx + half), y0 + (i + 1) * (y1 - y0) / strips, 0xFF000000);
+                double half = (x1 - x0) / 2.0 * Math.sqrt(1 - dy * dy);
+                double mx = (x0 + x1) / 2.0;
+                g.fill((int) (mx - half), y0 + i * (y1 - y0) / strips,
+                        (int) (mx + half), y0 + (i + 1) * (y1 - y0) / strips, 0xFF000000);
             }
         }
     }

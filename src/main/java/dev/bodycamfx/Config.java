@@ -9,11 +9,6 @@ public final class Config {
         public final String title;
         BlurMode(String t) { title = t; }
     }
-    public enum Anchor {
-        HITBOX("За хитбоксом"), MODEL("За головой модели");
-        public final String title;
-        Anchor(String t) { title = t; }
-    }
     public enum BlurStyle {
         SMOOTH("Размытие"), PIXEL("Пиксели"), BLACK("Чёрная плашка");
         public final String title;
@@ -40,7 +35,7 @@ public final class Config {
     public static final ForgeConfigSpec.DoubleValue BLUR_STRENGTH, MOSAIC, BLUR_W, BLUR_H, BLUR_X, BLUR_Y, BLUR_DIST;
     public static final ForgeConfigSpec.BooleanValue EYES;
     public static final ForgeConfigSpec.BooleanValue BLUR_WITH_BAR;
-    public static final ForgeConfigSpec.EnumValue<Anchor> ANCHOR;
+    public static final ForgeConfigSpec.BooleanValue FA_BLUR, FA_BOX, FA_BARS;
 
     public static final ForgeConfigSpec.BooleanValue BOX, NAMES, BOX_CORPSES, THROUGH_WALLS,
             BOX_HOSTILE, BOX_NEUTRAL, BOX_FRIENDLY, BOX_PLAYERS;
@@ -56,8 +51,8 @@ public final class Config {
         QUALITY = b.defineEnum("quality", Quality.MEDIUM);
         BLUR_STRENGTH = b.defineInRange("strength", 10.0, 2.0, 32.0);
         MOSAIC = b.defineInRange("mosaicCells", 6.0, 3.0, 32.0);
-        BLUR_W = b.defineInRange("width", 1.0, 0.3, 3.0);
-        BLUR_H = b.defineInRange("height", 1.0, 0.3, 3.0);
+        BLUR_W = b.defineInRange("width", 1.1, 0.3, 3.0);
+        BLUR_H = b.defineInRange("height", 1.1, 0.3, 3.0);
         BLUR_X = b.defineInRange("offsetX", 0.0, -2.0, 2.0);
         BLUR_Y = b.defineInRange("offsetY", 0.0, -2.0, 2.0);
         BLUR_DIST = b.defineInRange("distance", 48.0, 8.0, 128.0);
@@ -65,11 +60,13 @@ public final class Config {
         BLUR_NEUTRAL = b.define("neutral", true);
         BLUR_FRIENDLY = b.define("friendly", true);
         BLUR_PLAYERS = b.define("players", true);
-        EYES = b.define("eyes", true);
-        BLUR_WITH_BAR = b.define("blurMobsWithBar", false);
-        ANCHOR = b.defineEnum("anchor", Anchor.HITBOX);
+        EYES = b.define("eyes", false);
+        BLUR_WITH_BAR = b.define("blurMobsWithBar", true);
+        FA_BLUR = b.define("freshAnimationsBlur", true);
+        FA_BARS = b.define("freshAnimationsBars", true);
         b.pop().push("outline");
-        BOX = b.define("enabled", true);
+        BOX = b.define("enabled", false);
+        FA_BOX = b.define("freshAnimations", true);
         NAMES = b.define("names", true);
         BOX_CORPSES = b.define("corpses", false);
         THROUGH_WALLS = b.define("throughWalls", false);

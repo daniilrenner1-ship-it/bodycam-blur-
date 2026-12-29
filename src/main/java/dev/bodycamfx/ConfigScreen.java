@@ -35,6 +35,7 @@ final class ConfigScreen extends Screen {
                 x -> minecraft.setScreen(new BarScreen(parent, null))).bounds(width / 2 + 55, 4, 100, 20).build());
         if (outline) {
             toggle("Обводка", Config.BOX);
+            toggle("Fresh Animations", Config.FA_BOX);
             toggle("Имена", Config.NAMES);
             toggle("На трупах", Config.BOX_CORPSES);
             toggle("Сквозь стены", Config.THROUGH_WALLS);
@@ -67,7 +68,7 @@ final class ConfigScreen extends Screen {
             toggle("Нейтральные", Config.BLUR_NEUTRAL);
             toggle("Мирные", Config.BLUR_FRIENDLY);
             toggle("Игроки", Config.BLUR_PLAYERS);
-            choice("Блюр следует", Config.ANCHOR, Config.Anchor.values(), m -> m.title);
+            toggle("Fresh Animations", Config.FA_BLUR);
             toggle("Блюр с полосой", Config.BLUR_WITH_BAR);
         }
         addRenderableWidget(Button.builder(Component.literal("Готово"), x -> onClose())
