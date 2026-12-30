@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="bodycamfx"
-version="2.2.0"
+version="2.3.0"
 displayName="Bodycam FX"
 description="Face blur, eye censor bars and hitbox outlines in bodycam style."
 displayTest="IGNORE_ALL_VERSION"

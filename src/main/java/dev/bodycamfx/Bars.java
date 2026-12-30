@@ -14,8 +14,7 @@ final class Bars {
         final boolean defaultOn;
         ForgeConfigSpec.BooleanValue on;
         ForgeConfigSpec.DoubleValue width, height, eye, offset;
-        ForgeConfigSpec.BooleanValue wrap;
-        double defaultOffset = 0.3;
+        double defaultOffset = 0.01;
 
         private Mob(String title, double eye, boolean on) {
             this.title = title;
@@ -55,16 +54,21 @@ final class Bars {
         MOBS.put("player", player);
     }
 
+    static {
+        // у этих мобов поверх лица есть второй непрозрачный слой
+        MOBS.get("drowned").defaultOffset = 0.26;
+        MOBS.get("stray").defaultOffset = 0.26;
+    }
+
     static void define(ForgeConfigSpec.Builder b) {
         b.push("bars");
         MOBS.forEach((id, m) -> {
             b.push(id);
             m.on = b.define("enabled", m.defaultOn);
-            m.width = b.defineInRange("width", 1.2, 0.5, 3.0);
+            m.width = b.defineInRange("width", 1.0, 0.5, 3.0);
             m.height = b.defineInRange("heightPixels", 2.0, 0.5, 5.0);
             m.eye = b.defineInRange("eyePixel", m.defaultEye, 0.5, 9.5);
-            m.offset = b.defineInRange("offset", m.defaultOffset, 0.02, 1.0);
-            m.wrap = b.define("wrapSides", true);
+            m.offset = b.defineInRange("offset", m.defaultOffset, 0.0, 1.0);
             b.pop();
         });
         b.pop();

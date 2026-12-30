@@ -129,7 +129,7 @@ final class HeadCapture<T extends LivingEntity, M extends EntityModel<T>> extend
         }
         HEADS.put(entity, corners);
 
-        if (drawBar) drawBar(buffers, light, bar, Config.FA_BARS.get() ? shown : vanilla, (float) dims[1]);
+        if (drawBar && !calledByVisceral()) drawBar(buffers, light, bar, Config.FA_BARS.get() ? shown : vanilla, (float) dims[1]);
     }
 
     private static void search(PoseStack pose, ModelPart from, double[] dims, Found found) {
@@ -149,40 +149,31 @@ final class HeadCapture<T extends LivingEntity, M extends EntityModel<T>> extend
         });
     }
 
-    /** Лицевая грань плюс заход на бока: полоса облегает голову, как часть текстуры. */
+    /** Плоский прямоугольник на лицевой грани головы. */
     private static void drawBar(MultiBufferSource buffers, int light, Bars.Mob bar, Found f, float headHeight) {
         float pixel = (f.maxY - f.minY) / headHeight;
         float middle = (f.minX + f.maxX) / 2;
-        float width = f.maxX - f.minX;
-        float half = width / 2 * bar.width.get().floatValue();
+        float half = (f.maxX - f.minX) / 2 * bar.width.get().floatValue();
         float y = f.maxY - bar.eye.get().floatValue() * pixel;
         float halfHeight = bar.height.get().floatValue() * pixel / 2;
-        float top = y - halfHeight, bottom = y + halfHeight;
-        float gap = bar.offset.get().floatValue();
-        float z = f.minZ - gap;
-        boolean wrap = bar.wrap.get() && half > width / 2;
-        float left = wrap ? f.minX - gap : middle - half;
-        float right = wrap ? f.maxX + gap : middle + half;
+        float z = f.minZ - bar.offset.get().floatValue();
 
-        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(BLACK));
-        quad(out, f, light, left, z, right, z, top, bottom, 0, -1);
-        if (wrap) {
-            float back = Math.min(f.minZ + half - width / 2, f.maxZ + gap);
-            quad(out, f, light, left, z, left, back, top, bottom, -1, 0);
-            quad(out, f, light, right, z, right, back, top, bottom, 1, 0);
-        }
+        // ZOffset: не мерцает, хотя лежит вплотную к коже
+        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCullZOffset(BLACK));
+        vertex(out, f, middle - half, y - halfHeight, z, light);
+        vertex(out, f, middle - half, y + halfHeight, z, light);
+        vertex(out, f, middle + half, y + halfHeight, z, light);
+        vertex(out, f, middle + half, y - halfHeight, z, light);
     }
 
-    private static void quad(VertexConsumer out, Found f, int light, float x1, float z1, float x2, float z2,
-                             float top, float bottom, int nx, int nz) {
-        vertex(out, f, x1, top, z1, light, nx, nz);
-        vertex(out, f, x1, bottom, z1, light, nx, nz);
-        vertex(out, f, x2, bottom, z2, light, nx, nz);
-        vertex(out, f, x2, top, z2, light, nx, nz);
+    /** Visceral копирует слои модели на труп: туда полосу не отдаём, иначе на трупе их две. */
+    private static boolean calledByVisceral() {
+        return Config.VISCERAL.get() && StackWalker.getInstance().walk(
+                frames -> frames.anyMatch(frame -> frame.getClassName().startsWith("dev.tomer.visceral.")));
     }
 
-    private static void vertex(VertexConsumer out, Found f, float x, float y, float z, int light, int nx, int nz) {
+    private static void vertex(VertexConsumer out, Found f, float x, float y, float z, int light) {
         out.vertex(f.pose, x / 16f, y / 16f, z / 16f).color(255, 255, 255, 255).uv(0.5f, 0.5f)
-                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(f.normal, nx, 0f, nz).endVertex();
+                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(f.normal, 0f, 0f, -1f).endVertex();
     }
 }

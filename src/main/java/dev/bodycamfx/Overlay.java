@@ -200,11 +200,11 @@ final class Overlay {
         if (bar == null || !bar.on.get()) return null;
         double[] dims = Faces.dims(e.getType());
         double pixel = 2 * Math.max(head.half().x, Math.max(head.half().y, head.half().z)) / Math.max(dims[0], dims[1]);
-        Vec3 mid = center.add(f.scale((dims[2] / 2 + 0.6) * pixel))
+        Vec3 mid = center.add(f.scale((dims[2] / 2 + bar.offset.get()) * pixel))
                 .add(u.scale((bar.eye.get() - dims[1] / 2) * pixel));
         Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (cam.subtract(mid).normalize().dot(f) < 0.15) return null;
-        Vec3 side = r.scale(dims[0] / 2 * pixel * Math.min(bar.width.get(), 1.2));
+        Vec3 side = r.scale(dims[0] / 2 * pixel * bar.width.get());
         Vec3 up = u.scale(bar.height.get() * pixel / 2);
         return new Vec3[]{mid.subtract(side).add(up), mid.subtract(side).subtract(up),
                 mid.add(side).subtract(up), mid.add(side).add(up)};
@@ -224,6 +224,34 @@ final class Overlay {
         Vec3 from = mc.gameRenderer.getMainCamera().getPosition();
         return mc.level.clip(new ClipContext(from, point, ClipContext.Block.VISUAL,
                 ClipContext.Fluid.NONE, mc.player)).getType() == HitResult.Type.MISS;
+    }
+
+    /** Кого в этом тике уже проверили и не увидели: чтобы не пускать сотню лучей каждый кадр. */
+    private static final Map<LivingEntity, Long> HIDDEN = new WeakHashMap<>();
+
+    private static boolean anyPartVisible(Minecraft mc, Target t) {
+        long now = mc.level.getGameTime();
+        if (Long.valueOf(now).equals(HIDDEN.get(t.entity))) return false;
+        AABB b = t.box;
+        if (visible(mc, b.getCenter())) return true;
+        if (t.corners != null) {
+            for (Vec3 corner : t.corners) {
+                if (visible(mc, corner)) return true;
+            }
+        }
+        // сетка 4 x 7 x 4 по хитбоксу, чуть внутрь от краёв
+        for (int x = 0; x < 4; x++) {
+            for (int y = 0; y < 7; y++) {
+                for (int z = 0; z < 4; z++) {
+                    Vec3 point = new Vec3(b.minX + b.getXsize() * (0.02 + 0.32 * x),
+                            b.minY + b.getYsize() * (0.02 + 0.16 * y),
+                            b.minZ + b.getZsize() * (0.02 + 0.32 * z));
+                    if (visible(mc, point)) return true;
+                }
+            }
+        }
+        HIDDEN.put(t.entity, now);
+        return false;
     }
 
     /** Мир -> пиксели кадра; null, если точка позади камеры. */
@@ -341,8 +369,7 @@ final class Overlay {
         };
         if (!allowed) return;
         AABB b = t.box;
-        if (!Config.THROUGH_WALLS.get() && !visible(mc, b.getCenter())
-                && !visible(mc, new Vec3(b.getCenter().x, b.maxY - 0.1, b.getCenter().z))) return;
+        if (!Config.THROUGH_WALLS.get() && !anyPartVisible(mc, t)) return;
 
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         List<Vec3> points = new ArrayList<>();

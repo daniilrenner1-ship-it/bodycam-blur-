@@ -69,6 +69,7 @@ final class ConfigScreen extends Screen {
             toggle("Мирные", Config.BLUR_FRIENDLY);
             toggle("Игроки", Config.BLUR_PLAYERS);
             toggle("Fresh Animations", Config.FA_BLUR);
+            toggle("Visceral (трупы)", Config.VISCERAL);
             toggle("Блюр с полосой", Config.BLUR_WITH_BAR);
         }
         addRenderableWidget(Button.builder(Component.literal("Готово"), x -> onClose())

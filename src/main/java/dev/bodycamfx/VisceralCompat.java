@@ -24,7 +24,7 @@ final class VisceralCompat {
 
     static Map<LivingEntity, Body> bodies() {
         Map<LivingEntity, Body> out = new HashMap<>();
-        if (broken || !ModList.get().isLoaded("visceral")) return out;
+        if (broken || !Config.VISCERAL.get() || !ModList.get().isLoaded("visceral")) return out;
         try {
             Class<?> api = Class.forName("dev.tomer.visceral.api.VisceralBodies");
             List<?> list = (List<?>) api.getMethod("bodies").invoke(null);

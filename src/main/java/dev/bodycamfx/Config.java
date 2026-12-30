@@ -35,7 +35,7 @@ public final class Config {
     public static final ForgeConfigSpec.DoubleValue BLUR_STRENGTH, MOSAIC, BLUR_W, BLUR_H, BLUR_X, BLUR_Y, BLUR_DIST;
     public static final ForgeConfigSpec.BooleanValue EYES;
     public static final ForgeConfigSpec.BooleanValue BLUR_WITH_BAR;
-    public static final ForgeConfigSpec.BooleanValue FA_BLUR, FA_BOX, FA_BARS;
+    public static final ForgeConfigSpec.BooleanValue FA_BLUR, FA_BOX, FA_BARS, VISCERAL;
 
     public static final ForgeConfigSpec.BooleanValue BOX, NAMES, BOX_CORPSES, THROUGH_WALLS,
             BOX_HOSTILE, BOX_NEUTRAL, BOX_FRIENDLY, BOX_PLAYERS;
@@ -83,6 +83,7 @@ public final class Config {
         BOX_FRIENDLY = b.define("friendly", true);
         BOX_PLAYERS = b.define("players", true);
         b.pop();
+        VISCERAL = b.define("visceralCompat", true);
         Bars.define(b);
         SPEC = b.build();
     }
